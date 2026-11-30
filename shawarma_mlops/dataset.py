@@ -12,6 +12,7 @@ from shawarma_mlops.config import PROCESSED_DATA_DIR, RAW_DATA_DIR
 
 app = typer.Typer()
 
+
 class GlassVialDataset(Dataset[Any]):
     """Loads vial images and their labels and applies the transform."""
 
