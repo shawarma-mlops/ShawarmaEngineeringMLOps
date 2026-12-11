@@ -37,8 +37,8 @@ def wait_until_ready(
     for attempt in range(max_attempts):
         try:
             model_version_details = client.get_model_version(name=model_name, version=model_version)
-            status = ModelVersionStatus.from_string(model_version_details.status)  # type: ignore[no-untyped-call]
-            print(f"Model status: {ModelVersionStatus.to_string(status)}")  # type: ignore[no-untyped-call]
+            status = ModelVersionStatus.from_string(model_version_details.status) # type: ignore[no-untyped-call]  
+            print(f"Model status: {ModelVersionStatus.to_string(status)}") # type: ignore[no-untyped-call]
             if status == ModelVersionStatus.READY:
                 print(f"Model {model_name} version {model_version} is READY")
                 return True
