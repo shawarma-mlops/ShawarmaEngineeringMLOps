@@ -1,6 +1,6 @@
 # from loguru import logger
 # from tqdm import tqdm
-# import typer
+import typer
 import json
 from pprint import pprint
 from typing import Any
@@ -18,6 +18,9 @@ from shawarma_mlops.config import (
     PYTORCH_MODEL_PATH,
     MODEL_RESULTS_PATH,
     MODEL_NAME
+)
+from shawarma_mlops.mlflow_util import (
+    setup_mlflow_tracking 
 )
 from shawarma_mlops.utility import (
     print_section_header,
@@ -368,148 +371,137 @@ def tune_threshold(model: Any, val_loader: Any, device: Any = device, threshold_
 
 # *******************
 
-image_dataset = load_image_dataset()
-train_dataset, val_dataset, test_dataset = split_dataset(image_dataset)
-train_loader, val_loader, test_loader = create_dataloaders(train_dataset, val_dataset, test_dataset)
 
-print_section_header("CNN MODEL TRAINING")
 
-torch.manual_seed(RANDOM_STATE)
-np.random.seed(RANDOM_STATE)
+app = typer.Typer()
 
-if mlflow.active_run():
+@app.command()
+def main() -> None:
+    image_dataset = load_image_dataset()
+    train_dataset, val_dataset, test_dataset = split_dataset(image_dataset)
+    train_loader, val_loader, test_loader = create_dataloaders(train_dataset, val_dataset, test_dataset)
+
+    print_section_header("CNN MODEL TRAINING")
+
+    torch.manual_seed(RANDOM_STATE)
+    np.random.seed(RANDOM_STATE)
+
+    if mlflow.active_run():
+        mlflow.end_run()
+        print("Ended previous active MLflow run")
+        
+    setup_mlflow_tracking("Training Experiment")
+    run = mlflow.start_run(run_name="training_notebook")
+
+    # Log parameters to MLflow
+    mlflow.log_param("model_architecture", "SimpleCNN")
+    mlflow.log_param("batch_size", BATCH_SIZE)
+    mlflow.log_param("num_epochs", NUM_EPOCHS)
+    mlflow.log_param("learning_rate", LEARNING_RATE)
+    mlflow.log_param("initial_threshold", THRESHOLD)
+    mlflow.log_param("num_classes", NUM_CLASSES)
+    mlflow.log_param("image_size", "64x64")
+    mlflow.log_param("random_seed", RANDOM_STATE)
+
+    # Log model architecture details
+    model_params: Any = [p.numel() for p in SimpleCNN().parameters()]
+    model_params = sum(model_params)
+    trainable_params: Any = [p.numel() for p in SimpleCNN().parameters() if p.requires_grad]
+    trainable_params = sum(trainable_params)
+    mlflow.log_param("total_parameters", model_params)
+    mlflow.log_param("trainable_parameters", trainable_params)
+
+    cnn_model, training_history = train_cnn_model(
+        train_loader, val_loader,
+        num_epochs=NUM_EPOCHS,
+        learning_rate=LEARNING_RATE,
+        device=device,
+        random_seed=RANDOM_STATE,
+    )
+
+    # Tune threshold on validation set
+    optimal_threshold = tune_threshold(cnn_model, val_loader, device=device)
+
+    # Evaluate on test set with optimal threshold
+    test_results = evaluate_cnn_model(cnn_model, test_loader, device=device, threshold=optimal_threshold)
+
+    baseline_stats = compute_baseline_statistics(cnn_model, 
+                                                val_loader, 
+                                                device, 
+                                                feature_layer="fc1", 
+                                                threshold=optimal_threshold
+    )
+
+    with open(DRIFT_BASELINE_STATS_PATH, 'w') as f:
+        json.dump(baseline_stats, f, indent=2)
+    print(f"Baseline statistics saved to {DRIFT_BASELINE_STATS_PATH}")
+
+    # Log baseline statistics to MLflow
+    mlflow.log_metric("baseline_image_mean_r", baseline_stats['image_statistics']['mean_r'])
+    mlflow.log_metric("baseline_image_mean_g", baseline_stats['image_statistics']['mean_g'])
+    mlflow.log_metric("baseline_image_mean_b", baseline_stats['image_statistics']['mean_b'])
+    mlflow.log_metric("baseline_image_std_r", baseline_stats['image_statistics']['std_r'])
+    mlflow.log_metric("baseline_image_std_g", baseline_stats['image_statistics']['std_g'])
+    mlflow.log_metric("baseline_image_std_b", baseline_stats['image_statistics']['std_b'])
+    mlflow.log_metric("baseline_class_0_count", baseline_stats['class_distribution']['class_0_count'])
+    mlflow.log_metric("baseline_class_1_count", baseline_stats['class_distribution']['class_1_count'])
+    mlflow.log_metric("baseline_confidence_mean", baseline_stats['confidence_statistics']['mean'])
+    mlflow.log_metric("baseline_confidence_std", baseline_stats['confidence_statistics']['std'])
+    mlflow.log_artifact(
+        DRIFT_BASELINE_STATS_PATH, #type: ignore 
+        "drift_detection",
+    )
+
+    # Save model state dict
+    torch.save({
+        'model_state_dict': cnn_model.state_dict(),
+        'architecture': SimpleCNN.__name__,
+        'input_shape': (3, 64, 64),
+        'output_shape': (1,),
+        'threshold': optimal_threshold,
+        'num_classes': NUM_CLASSES,
+    }, PYTORCH_MODEL_PATH)
+    print(f"CNN model saved to {PYTORCH_MODEL_PATH}")
+
+    # Save model results
+    with open(MODEL_RESULTS_PATH, "w") as results_file:
+        json.dump(test_results, results_file, indent=2)
+    print(f"Model results saved to {MODEL_RESULTS_PATH}")
+
+    mlflow.log_param("classification_threshold", optimal_threshold)
+
+    # Log the pyfunc model with the SimpleLoggingWrapper as the model artifact
+    wrapper = SimpleLoggingWrapper(model=cnn_model)
+    mlflow.pyfunc.log_model("model_pyfunc", python_model=wrapper)
+    print("Logged pyfunc model to the MLflow run")
+
+    model_uri = f"runs:/{run.info.run_id}/model_pyfunc"
+    model_details = mlflow.register_model(model_uri=model_uri, name=MODEL_NAME)
+    wait_until_ready(model_details.name, model_details.version)
+
+    print("Model registered successfully:")
+    print(f"  Name: {model_details.name}")
+    print(f"  Version: {model_details.version}")
+    print(f"  Stage: {model_details.current_stage}")
+
+    # Transition to staging
+    client = MlflowClient()
+    client.transition_model_version_stage(
+        name=MODEL_NAME,
+        version=model_details.version,
+        stage="Staging",
+        archive_existing_versions=True,
+    )
+    client.set_model_version_tag(MODEL_NAME, model_details.version, "deployed_to", "staging")
+    client.set_model_version_tag(MODEL_NAME, model_details.version, "task", "classification")
+    client.set_registered_model_alias(name=MODEL_NAME, alias="best", version=str(model_details.version))
+
+    print(f"Successfully transitioned {MODEL_NAME} version {model_details.version} to Staging")
+    pprint(dict(model_details))
+
     mlflow.end_run()
-    print("Ended previous active MLflow run")
 
-run = mlflow.start_run(run_name="training_notebook")
+    print("TRAINING JOB COMPLETE")
 
-# Log parameters to MLflow
-mlflow.log_param("model_architecture", "SimpleCNN")
-mlflow.log_param("batch_size", BATCH_SIZE)
-mlflow.log_param("num_epochs", NUM_EPOCHS)
-mlflow.log_param("learning_rate", LEARNING_RATE)
-mlflow.log_param("initial_threshold", THRESHOLD)
-mlflow.log_param("num_classes", NUM_CLASSES)
-mlflow.log_param("image_size", "64x64")
-mlflow.log_param("random_seed", RANDOM_STATE)
-
-# Log model architecture details
-model_params: Any = [p.numel() for p in SimpleCNN().parameters()]
-model_params = sum(model_params)
-trainable_params: Any = [p.numel() for p in SimpleCNN().parameters() if p.requires_grad]
-trainable_params = sum(trainable_params)
-mlflow.log_param("total_parameters", model_params)
-mlflow.log_param("trainable_parameters", trainable_params)
-
-cnn_model, training_history = train_cnn_model(
-    train_loader, val_loader,
-    num_epochs=NUM_EPOCHS,
-    learning_rate=LEARNING_RATE,
-    device=device,
-    random_seed=RANDOM_STATE,
-)
-
-# Tune threshold on validation set
-optimal_threshold = tune_threshold(cnn_model, val_loader, device=device)
-
-# Evaluate on test set with optimal threshold
-test_results = evaluate_cnn_model(cnn_model, test_loader, device=device, threshold=optimal_threshold)
-
-baseline_stats = compute_baseline_statistics(cnn_model, 
-                                             val_loader, 
-                                             device, 
-                                             feature_layer="fc1", 
-                                             threshold=optimal_threshold
-)
-
-with open(DRIFT_BASELINE_STATS_PATH, 'w') as f:
-    json.dump(baseline_stats, f, indent=2)
-print(f"Baseline statistics saved to {DRIFT_BASELINE_STATS_PATH}")
-
-# Log baseline statistics to MLflow
-mlflow.log_metric("baseline_image_mean_r", baseline_stats['image_statistics']['mean_r'])
-mlflow.log_metric("baseline_image_mean_g", baseline_stats['image_statistics']['mean_g'])
-mlflow.log_metric("baseline_image_mean_b", baseline_stats['image_statistics']['mean_b'])
-mlflow.log_metric("baseline_image_std_r", baseline_stats['image_statistics']['std_r'])
-mlflow.log_metric("baseline_image_std_g", baseline_stats['image_statistics']['std_g'])
-mlflow.log_metric("baseline_image_std_b", baseline_stats['image_statistics']['std_b'])
-mlflow.log_metric("baseline_class_0_count", baseline_stats['class_distribution']['class_0_count'])
-mlflow.log_metric("baseline_class_1_count", baseline_stats['class_distribution']['class_1_count'])
-mlflow.log_metric("baseline_confidence_mean", baseline_stats['confidence_statistics']['mean'])
-mlflow.log_metric("baseline_confidence_std", baseline_stats['confidence_statistics']['std'])
-mlflow.log_artifact(
-    DRIFT_BASELINE_STATS_PATH, #type: ignore 
-    "drift_detection",
-)
-
-# Save model state dict
-torch.save({
-    'model_state_dict': cnn_model.state_dict(),
-    'architecture': SimpleCNN.__name__,
-    'input_shape': (3, 64, 64),
-    'output_shape': (1,),
-    'threshold': optimal_threshold,
-    'num_classes': NUM_CLASSES,
-}, PYTORCH_MODEL_PATH)
-print(f"CNN model saved to {PYTORCH_MODEL_PATH}")
-
-# Save model results
-with open(MODEL_RESULTS_PATH, "w") as results_file:
-    json.dump(test_results, results_file, indent=2)
-print(f"Model results saved to {MODEL_RESULTS_PATH}")
-
-mlflow.log_param("classification_threshold", optimal_threshold)
-
-# Log the pyfunc model with the SimpleLoggingWrapper as the model artifact
-wrapper = SimpleLoggingWrapper(model=cnn_model)
-mlflow.pyfunc.log_model("model_pyfunc", python_model=wrapper)
-print("Logged pyfunc model to the MLflow run")
-
-model_uri = f"runs:/{run.info.run_id}/model_pyfunc"
-model_details = mlflow.register_model(model_uri=model_uri, name=MODEL_NAME)
-wait_until_ready(model_details.name, model_details.version)
-
-print("Model registered successfully:")
-print(f"  Name: {model_details.name}")
-print(f"  Version: {model_details.version}")
-print(f"  Stage: {model_details.current_stage}")
-
-# Transition to staging
-client = MlflowClient()
-client.transition_model_version_stage(
-    name=MODEL_NAME,
-    version=model_details.version,
-    stage="Staging",
-    archive_existing_versions=True,
-)
-client.set_model_version_tag(MODEL_NAME, model_details.version, "deployed_to", "staging")
-client.set_model_version_tag(MODEL_NAME, model_details.version, "task", "classification")
-client.set_registered_model_alias(name=MODEL_NAME, alias="best", version=str(model_details.version))
-
-print(f"Successfully transitioned {MODEL_NAME} version {model_details.version} to Staging")
-pprint(dict(model_details))
-
-mlflow.end_run()
-
-print("TRAINING JOB COMPLETE")
-
-
-# app = typer.Typer()
-
-# @app.command()
-# def main(
-#     # ---- REPLACE DEFAULT PATHS AS APPROPRIATE ----
-#     features_path: Path = PROCESSED_DATA_DIR / "features.csv",
-#     labels_path: Path = PROCESSED_DATA_DIR / "labels.csv",
-#     model_path: Path = MODELS_DIR / "model.pkl",
-#     # -----------------------------------------
-# ) -> None:
-#     # ---- REPLACE THIS WITH YOUR OWN CODE ----
-#     logger.info("Training some model...")
-
-#     logger.success("Modeling training complete.")
-#     # -----------------------------------------
-
-
-# if __name__ == "__main__":
-#     app()
+if __name__ == "__main__":
+    app()
