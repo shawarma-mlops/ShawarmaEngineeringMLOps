@@ -19,6 +19,9 @@ from shawarma_mlops.config import (
     MODEL_RESULTS_PATH,
     MODEL_NAME
 )
+from shawarma_mlops.mlflow_util import (
+    setup_mlflow_tracking 
+)
 from shawarma_mlops.utility import (
     print_section_header,
     load_image_dataset,
@@ -380,7 +383,8 @@ np.random.seed(RANDOM_STATE)
 if mlflow.active_run():
     mlflow.end_run()
     print("Ended previous active MLflow run")
-
+    
+setup_mlflow_tracking("Training Experiment")
 run = mlflow.start_run(run_name="training_notebook")
 
 # Log parameters to MLflow
