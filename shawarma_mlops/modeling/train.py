@@ -1,6 +1,7 @@
 # from loguru import logger
 # from tqdm import tqdm
 # import typer
+import json
 from typing import Any
 from shawarma_mlops.model import SimpleCNN
 from shawarma_mlops.config import (
@@ -13,7 +14,8 @@ from shawarma_mlops.config import (
     THRESHOLD,
     EARLY_STOP_PATIENCE,
     BATCH_SIZE,
-    NUM_CLASSES
+    NUM_CLASSES,
+    DRIFT_BASELINE_STATS_PATH
 )
 from shawarma_mlops.utility import (
     print_section_header,
@@ -23,6 +25,7 @@ from shawarma_mlops.pre_processing import (
     split_dataset,
     create_dataloaders
 )
+from shawarma_mlops.drift_detection import compute_baseline_statistics
 
 import numpy as np
 import torch
@@ -403,7 +406,32 @@ optimal_threshold = tune_threshold(cnn_model, val_loader, device=device)
 # Evaluate on test set with optimal threshold
 test_results = evaluate_cnn_model(cnn_model, test_loader, device=device, threshold=optimal_threshold)
 
+baseline_stats = compute_baseline_statistics(cnn_model, 
+                                             val_loader, 
+                                             device, 
+                                             feature_layer="fc1", 
+                                             threshold=optimal_threshold
+)
 
+with open(DRIFT_BASELINE_STATS_PATH, 'w') as f:
+    json.dump(baseline_stats, f, indent=2)
+print(f"Baseline statistics saved to {DRIFT_BASELINE_STATS_PATH}")
+
+# Log baseline statistics to MLflow
+mlflow.log_metric("baseline_image_mean_r", baseline_stats['image_statistics']['mean_r'])
+mlflow.log_metric("baseline_image_mean_g", baseline_stats['image_statistics']['mean_g'])
+mlflow.log_metric("baseline_image_mean_b", baseline_stats['image_statistics']['mean_b'])
+mlflow.log_metric("baseline_image_std_r", baseline_stats['image_statistics']['std_r'])
+mlflow.log_metric("baseline_image_std_g", baseline_stats['image_statistics']['std_g'])
+mlflow.log_metric("baseline_image_std_b", baseline_stats['image_statistics']['std_b'])
+mlflow.log_metric("baseline_class_0_count", baseline_stats['class_distribution']['class_0_count'])
+mlflow.log_metric("baseline_class_1_count", baseline_stats['class_distribution']['class_1_count'])
+mlflow.log_metric("baseline_confidence_mean", baseline_stats['confidence_statistics']['mean'])
+mlflow.log_metric("baseline_confidence_std", baseline_stats['confidence_statistics']['std'])
+mlflow.log_artifact(
+    DRIFT_BASELINE_STATS_PATH, #type: ignore 
+    "drift_detection",
+)
 
 
 

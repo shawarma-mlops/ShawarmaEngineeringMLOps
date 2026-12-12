@@ -198,3 +198,5 @@ cython_debug/
 # Other files generated locally
 mlflow-state/
 mlflow.db
+mlruns/
+artifacts/
