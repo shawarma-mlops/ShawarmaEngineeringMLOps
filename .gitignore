@@ -1,6 +1,8 @@
 # Data
-/data/
-
+/data/**
+!/data/**/
+!/data/**/*.dvc
+!/data/**/.gitignore
 # Mac OS-specific storage files
 .DS_Store
 
@@ -189,3 +191,10 @@ cython_debug/
 
 # PyPI configuration file
 .pypirc
+
+# Visual Studio Code Config
+.vscode/
+
+# Other files generated locally
+mlflow-state/
+mlflow.db

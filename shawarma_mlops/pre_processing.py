@@ -109,6 +109,7 @@ def create_dataloaders(train_dataset:list[tuple[str,int]], val_dataset:list[tupl
     train_paths, train_labels = zip(*train_dataset) if train_dataset else ([], [])
     val_paths, val_labels = zip(*val_dataset) if val_dataset else ([], [])
     test_paths, test_labels = zip(*test_dataset) if test_dataset else ([], [])
+    train_transforms, val_transforms = define_transforms()
 
     train_data = GlassVialDataset(list(train_paths), list(train_labels), train_transforms)
     val_data = GlassVialDataset(list(val_paths), list(val_labels), val_transforms)

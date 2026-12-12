@@ -8,9 +8,8 @@ import boto3
 from botocore.config import Config
 from botocore import UNSIGNED
 
-from shawarma_mlops.config import METADATA_PATH
-
-BASE_URL = "https://itudsip.hel1.your-objectstorage.com/data"
+from shawarma_mlops.config import IMAGE_DATA_DIR, METADATA_PATH, PROJ_ROOT
+# BASE_URL = "https://itudsip.hel1.your-objectstorage.com/data"
 
 # S3 Configuration for Hetzner
 S3_ENDPOINT = "https://itudsip.hel1.your-objectstorage.com"
@@ -98,7 +97,5 @@ class S3Client:
         if dvc_pull_result.returncode != 0:
             print(f"DVC pull failed: {dvc_pull_result.stderr}")
             raise RuntimeError("DVC pull failed")
-
-        self.download_files_from_metadata(METADATA_PATH, Path("data/images/raw"), "images/raw/")
-        self.download_files_from_metadata(METADATA_PATH, Path("data/test"), "test/")
-
+        self.download_files_from_metadata(METADATA_PATH, IMAGE_DATA_DIR, "images/raw/")
+        self.download_files_from_metadata(PROJ_ROOT / "data/test/metadata.csv", PROJ_ROOT / "data/test", "test/")
