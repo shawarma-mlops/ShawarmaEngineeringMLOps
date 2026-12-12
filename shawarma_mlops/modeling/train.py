@@ -2,11 +2,10 @@
 # from tqdm import tqdm
 # import typer
 import json
+from pprint import pprint
 from typing import Any
 from shawarma_mlops.model import SimpleCNN
 from shawarma_mlops.config import (
-    # MODELS_DIR, 
-    # PROCESSED_DATA_DIR, 
     SCHEDULER_PATIENCE,
     NUM_EPOCHS,
     LEARNING_RATE,
@@ -15,16 +14,22 @@ from shawarma_mlops.config import (
     EARLY_STOP_PATIENCE,
     BATCH_SIZE,
     NUM_CLASSES,
-    DRIFT_BASELINE_STATS_PATH
+    DRIFT_BASELINE_STATS_PATH,
+    PYTORCH_MODEL_PATH,
+    MODEL_RESULTS_PATH,
+    MODEL_NAME
 )
 from shawarma_mlops.utility import (
     print_section_header,
-    load_image_dataset
+    load_image_dataset,
+    SimpleLoggingWrapper
 )
 from shawarma_mlops.pre_processing import (
     split_dataset,
     create_dataloaders
 )
+
+
 from shawarma_mlops.drift_detection import compute_baseline_statistics
 
 import numpy as np
@@ -34,6 +39,10 @@ import torch.optim as optim
 # from torch.utils.data import DataLoader
 
 import mlflow
+from shawarma_mlops.mlflow_util import (
+    wait_until_ready,
+)
+from mlflow import MlflowClient
 
 from sklearn.metrics import ( # type: ignore[import-untyped]
     accuracy_score,
@@ -433,6 +442,56 @@ mlflow.log_artifact(
     "drift_detection",
 )
 
+# Save model state dict
+torch.save({
+    'model_state_dict': cnn_model.state_dict(),
+    'architecture': SimpleCNN.__name__,
+    'input_shape': (3, 64, 64),
+    'output_shape': (1,),
+    'threshold': optimal_threshold,
+    'num_classes': NUM_CLASSES,
+}, PYTORCH_MODEL_PATH)
+print(f"CNN model saved to {PYTORCH_MODEL_PATH}")
+
+# Save model results
+with open(MODEL_RESULTS_PATH, "w") as results_file:
+    json.dump(test_results, results_file, indent=2)
+print(f"Model results saved to {MODEL_RESULTS_PATH}")
+
+mlflow.log_param("classification_threshold", optimal_threshold)
+
+# Log the pyfunc model with the SimpleLoggingWrapper as the model artifact
+wrapper = SimpleLoggingWrapper(model=cnn_model)
+mlflow.pyfunc.log_model("model_pyfunc", python_model=wrapper)
+print("Logged pyfunc model to the MLflow run")
+
+model_uri = f"runs:/{run.info.run_id}/model_pyfunc"
+model_details = mlflow.register_model(model_uri=model_uri, name=MODEL_NAME)
+wait_until_ready(model_details.name, model_details.version)
+
+print("Model registered successfully:")
+print(f"  Name: {model_details.name}")
+print(f"  Version: {model_details.version}")
+print(f"  Stage: {model_details.current_stage}")
+
+# Transition to staging
+client = MlflowClient()
+client.transition_model_version_stage(
+    name=MODEL_NAME,
+    version=model_details.version,
+    stage="Staging",
+    archive_existing_versions=True,
+)
+client.set_model_version_tag(MODEL_NAME, model_details.version, "deployed_to", "staging")
+client.set_model_version_tag(MODEL_NAME, model_details.version, "task", "classification")
+client.set_registered_model_alias(name=MODEL_NAME, alias="best", version=str(model_details.version))
+
+print(f"Successfully transitioned {MODEL_NAME} version {model_details.version} to Staging")
+pprint(dict(model_details))
+
+mlflow.end_run()
+
+print("TRAINING JOB COMPLETE")
 
 
 # app = typer.Typer()
