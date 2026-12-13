@@ -5,7 +5,7 @@
 package main
 
 import (
-	"dagger/.dagger/internal/dagger" 
+	"dagger/pipeline/internal/dagger" 
 )
 
 type Pipeline struct{}
@@ -24,9 +24,11 @@ func (m *Pipeline) base(source *dagger.Directory) *dagger.Container {
 		WithExec([]string{"uv", "sync", "--locked", "--no-install-project"}).
 		WithEnvVariable("PATH", "/app/.venv/bin:$PATH", dagger.ContainerWithEnvVariableOpts{Expand: true}).
 		WithEnvVariable("PYTHONPATH", "/app").
+		WithExec([]string{"mkdir", "-p", "/app/artifacts"}).
 		WithDirectory(".", source, dagger.ContainerWithDirectoryOpts{
 			Exclude: []string{".git", ".venv", "__pycache__", "dagger", "artifacts"},
-		})
+		}).
+		WithExec([]string{"dvc", "config", "core.no_scm", "true"})
 }
 
 // Preprocess runs the preprocessing script
@@ -44,13 +46,16 @@ func (m *Pipeline) Preprocess(
 // runs training, and returns the final artifacts directory.
 func (m *Pipeline) Train(
 	// +defaultPath=".."
-	// +ignore=[".git", ".venv", "notebooks", "docs"]
+	// +ignore=[".git", ".venv", "notebooks", "docs", "mlflow-state", "mlruns"]
 	source *dagger.Directory,
 ) *dagger.Directory {
 	preprocessed := m.Preprocess(source)
 
 	return m.base(source).
 		WithDirectory("artifacts", preprocessed).
-		WithExec([]string{"uv", "run", "--no-sync", "python", "shawarma_mlops/training.py"}).
-		Directory("artifacts") //This is not 100% yet because idk what train.py should be returning
+		WithExec([]string{"uv", "run", "--no-sync", "python", "shawarma_mlops/modeling/train.py"}).
+		WithExec([]string{"sh", "-c",
+		"mkdir -p artifacts && cp \"$(find mlflow-state -name python_model.pkl | head -n 1)\" artifacts/model.pkl"}).
+		Directory("artifacts")
+		
 }
