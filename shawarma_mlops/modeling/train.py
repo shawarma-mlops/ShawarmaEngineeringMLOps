@@ -2,6 +2,7 @@
 # from tqdm import tqdm
 import typer
 import json
+import sys
 from pprint import pprint
 from typing import Any
 from shawarma_mlops.model import SimpleCNN
@@ -39,6 +40,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
+import cloudpickle
 # from torch.utils.data import DataLoader
 
 import mlflow
@@ -56,12 +58,6 @@ from sklearn.metrics import ( # type: ignore[import-untyped]
     recall_score,
     roc_auc_score,
 )
-
-from shawarma_mlops.s3_client import S3Client
-
-client_s3 = S3Client()
-
-client_s3.pull_data_from_dvc()
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print("Device:", device)
@@ -474,6 +470,19 @@ def main() -> None:
     wrapper = SimpleLoggingWrapper(model=cnn_model)
     mlflow.pyfunc.log_model("model_pyfunc", python_model=wrapper)
     print("Logged pyfunc model to the MLflow run")
+
+    # model.pkl for the validator
+    pkg_modules = [m for name, m in sys.modules.items() if name.startswith("shawarma_mlops")]
+    for m in pkg_modules:
+        cloudpickle.register_pickle_by_value(m)
+
+    model_pkl_path = PYTORCH_MODEL_PATH.parent / "model.pkl"
+    with open(model_pkl_path, "wb") as f:
+        cloudpickle.dump(wrapper, f)
+
+    for m in pkg_modules:
+        cloudpickle.unregister_pickle_by_value(m)
+    print(f"model.pkl saved to {model_pkl_path}")
 
     model_uri = f"runs:/{run.info.run_id}/model_pyfunc"
     model_details = mlflow.register_model(model_uri=model_uri, name=MODEL_NAME)

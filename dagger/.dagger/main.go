@@ -28,13 +28,14 @@ func (m *Pipeline) base(source *dagger.Directory) *dagger.Container {
 		WithDirectory(".", source, dagger.ContainerWithDirectoryOpts{
 			Exclude: []string{".git", ".venv", "__pycache__", "dagger", "artifacts"},
 		}).
-		WithExec([]string{"dvc", "config", "core.no_scm", "true"})
+		WithExec([]string{"dvc", "config", "core.no_scm", "true"}).
+		WithExec([]string{"uv", "run", "--no-sync", "python", "shawarma_mlops/s3_client.py"})
 }
 
 // Preprocess runs the preprocessing script
 func (m *Pipeline) Preprocess(
 	// +defaultPath=".."
-	// +ignore=[".git", ".venv", "notebooks", "docs"]
+	// +ignore=[".git", ".venv", "notebooks", "docs", "mlflow-state", "mlruns"]
 	source *dagger.Directory,
 ) *dagger.Directory {
 	return m.base(source).
@@ -54,8 +55,6 @@ func (m *Pipeline) Train(
 	return m.base(source).
 		WithDirectory("artifacts", preprocessed).
 		WithExec([]string{"uv", "run", "--no-sync", "python", "shawarma_mlops/modeling/train.py"}).
-		WithExec([]string{"sh", "-c",
-		"mkdir -p artifacts && cp \"$(find mlflow-state -name python_model.pkl | head -n 1)\" artifacts/model.pkl"}).
 		Directory("artifacts")
 		
 }
