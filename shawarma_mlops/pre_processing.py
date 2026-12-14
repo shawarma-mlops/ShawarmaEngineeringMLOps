@@ -117,9 +117,9 @@ def create_dataloaders(train_dataset:list[tuple[str,int]], val_dataset:list[tupl
 
     # num_workers=0 keeps the DataLoader in-process (a class defined in a
     # notebook cannot be pickled to worker processes)
-    train_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True, num_workers=0, pin_memory=True)
-    val_loader = DataLoader(val_data, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=True)
-    test_loader = DataLoader(test_data, batch_size=batch_size, shuffle=False, num_workers=0, pin_memory=True)
+    train_loader = DataLoader(train_data, batch_size=batch_size, shuffle=True, num_workers=2, pin_memory=True)
+    val_loader = DataLoader(val_data, batch_size=batch_size, shuffle=False, num_workers=2, pin_memory=True)
+    test_loader = DataLoader(test_data, batch_size=batch_size, shuffle=False, num_workers=2, pin_memory=True)
 
     logger.info(f"  Train: {len(train_loader)} batches")
     logger.info(f"  Val: {len(val_loader)} batches")

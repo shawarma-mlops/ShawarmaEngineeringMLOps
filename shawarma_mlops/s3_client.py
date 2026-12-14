@@ -99,3 +99,7 @@ class S3Client:
             raise RuntimeError("DVC pull failed")
         self.download_files_from_metadata(METADATA_PATH, IMAGE_DATA_DIR, "images/raw/")
         self.download_files_from_metadata(PROJ_ROOT / "data/test/metadata.csv", PROJ_ROOT / "data/test", "test/")
+
+if __name__ == "__main__":
+    client_s3 = S3Client()
+    client_s3.pull_data_from_dvc()

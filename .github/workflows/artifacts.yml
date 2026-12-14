@@ -26,6 +26,9 @@ jobs:
           name: model
           path: artifacts/model.pkl
           if-no-files-found: error
+      
+      - name: Wait for artifact to register
+        run: sleep 15
 
       - name: Validate model
         uses: lasselundstenjensen/itu-sdse-project-model-validator@main
