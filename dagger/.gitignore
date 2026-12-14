@@ -1,0 +1,4 @@
+/dagger.gen.go
+.dagger/internal/dagger
+.dagger/internal/telemetry
+/.env
