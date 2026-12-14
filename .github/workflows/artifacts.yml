@@ -1,0 +1,31 @@
+name: Train and validate model
+
+on:
+  push:
+    branches: [11-implement-dagger-workflow-that-creates-model-artifacts]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Dagger
+        run: |
+          curl -fsSL https://dl.dagger.io/dagger/install.sh | DAGGER_VERSION=0.21.12 BIN_DIR=$HOME/.local/bin sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Train model with Dagger
+        run: dagger call -m ./dagger train export --path=./artifacts
+
+      - name: Upload model artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: model
+          path: artifacts/model.pkl
+          if-no-files-found: error
+
+      - name: Validate model
+        uses: lasselundstenjensen/itu-sdse-project-model-validator@main
