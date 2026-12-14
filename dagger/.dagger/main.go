@@ -1,11 +1,11 @@
-//This is where all the go code should live, pre-processes the data calls the train.py, 
+//This is where all the go code should live, pre-processes the data calls the train.py,
 //It should also be what connects to the endpoint and check for drift detection etc.
 //so far train just calls pre-processing, we can also do a main function which runs both in stages
 
 package main
 
 import (
-	"dagger/pipeline/internal/dagger" 
+	"dagger/pipeline/internal/dagger"
 )
 
 type Pipeline struct{}
@@ -56,5 +56,17 @@ func (m *Pipeline) Train(
 		WithDirectory("artifacts", preprocessed).
 		WithExec([]string{"uv", "run", "--no-sync", "python", "shawarma_mlops/modeling/train.py"}).
 		Directory("artifacts")
-		
+
+}
+
+func (m *Pipeline) Test(
+	// +defaultPath=".."
+	// +ignore=[".git", ".venv", "notebooks", "docs", "mlflow-state", "mlruns"]
+	source *dagger.Directory,
+) *dagger.Directory {
+	return m.base(source).
+		WithDirectory("artifacts", preprocessed).
+		WithExec([]string{"uv", "run", "--no-sync", "python", "shawarma_mlops/modeling/train.py"}).
+		Directory("artifacts")
+
 }
