@@ -20,6 +20,7 @@ PROCESSED_DATA_DIR = DATA_DIR / "processed"
 EXTERNAL_DATA_DIR = DATA_DIR / "external"
 
 MODELS_DIR = PROJ_ROOT / "models"
+MODEL_PATH = PROJ_ROOT / "models/model"
 
 REPORTS_DIR = PROJ_ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
@@ -66,6 +67,11 @@ MODEL_NAME = "cnn_model"
 MLFLOW_TRACKING_URI = f"sqlite:///{MLFLOW_STATE_DIR}/mlflow.db"
 ARTIFACT_PATH = "model_pyfunc"
 MLFLOW_ARTIFACT_LOCATION = PROJ_ROOT / MLFLOW_STATE_DIR / "artifacts"
+
+# Deployment related constants
+PORT = 5001
+UPSTREAM_PORT = 5002
+UPSTREAM_HOST = "127.0.0.1"
 
 # If tqdm is installed, configure loguru with tqdm.write
 # https://github.com/Delgan/loguru/issues/135

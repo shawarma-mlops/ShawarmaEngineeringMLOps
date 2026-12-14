@@ -18,7 +18,8 @@ from shawarma_mlops.config import (
     DRIFT_BASELINE_STATS_PATH,
     PYTORCH_MODEL_PATH,
     MODEL_RESULTS_PATH,
-    MODEL_NAME
+    MODEL_NAME,
+    EXPERIMENT_NAME,
 )
 from shawarma_mlops.mlflow_util import (
     setup_mlflow_tracking 
@@ -386,7 +387,7 @@ def main() -> None:
         mlflow.end_run()
         print("Ended previous active MLflow run")
         
-    setup_mlflow_tracking("Training Experiment")
+    setup_mlflow_tracking(experiment_name=EXPERIMENT_NAME)
     run = mlflow.start_run(run_name="training_notebook")
 
     # Log parameters to MLflow

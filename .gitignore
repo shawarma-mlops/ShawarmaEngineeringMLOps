@@ -200,6 +200,8 @@ mlflow-state/
 mlflow.db
 mlruns/
 artifacts/
+dagger/.dagger/artifacts-test
+/models/model
 
 #Dagger Stuff
 dagger/artifacts-test
