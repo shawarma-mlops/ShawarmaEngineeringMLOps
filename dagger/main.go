@@ -5,7 +5,12 @@
 package main
 
 import (
+	"context"
 	"dagger/pipeline/internal/dagger"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"	
 )
 
 type Pipeline struct{}
@@ -59,14 +64,5 @@ func (m *Pipeline) Train(
 
 }
 
-func (m *Pipeline) Test(
-	// +defaultPath=".."
-	// +ignore=[".git", ".venv", "notebooks", "docs", "mlflow-state", "mlruns"]
-	source *dagger.Directory,
-) *dagger.Directory {
-	return m.base(source).
-		WithDirectory("artifacts", preprocessed).
-		WithExec([]string{"uv", "run", "--no-sync", "python", "shawarma_mlops/modeling/train.py"}).
-		Directory("artifacts")
+//*************************Test Functions*********************************//
 
-}
