@@ -2,7 +2,7 @@ name: Train and validate model
 
 on:
   push:
-    branches: [11-implement-dagger-workflow-that-creates-model-artifacts]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

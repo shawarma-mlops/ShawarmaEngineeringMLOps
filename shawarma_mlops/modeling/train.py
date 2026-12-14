@@ -40,7 +40,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
-import cloudpickle
+import cloudpickle # type: ignore[import-untyped]
 # from torch.utils.data import DataLoader
 
 import mlflow
