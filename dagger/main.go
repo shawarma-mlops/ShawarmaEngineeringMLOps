@@ -5,12 +5,7 @@
 package main
 
 import (
-	"context"
 	"dagger/pipeline/internal/dagger"
-	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"	
 )
 
 type Pipeline struct{}
@@ -39,7 +34,7 @@ func (m *Pipeline) base(source *dagger.Directory) *dagger.Container {
 
 // Preprocess runs the preprocessing script
 func (m *Pipeline) Preprocess(
-	// +defaultPath=".."
+	// +defaultPath="/"
 	// +ignore=[".git", ".venv", "notebooks", "docs", "mlflow-state", "mlruns"]
 	source *dagger.Directory,
 ) *dagger.Directory {
@@ -51,7 +46,7 @@ func (m *Pipeline) Preprocess(
 // Train runs preprocessing first, mounts its output artifacts into the training container,
 // runs training, and returns the final artifacts directory.
 func (m *Pipeline) Train(
-	// +defaultPath=".."
+	// +defaultPath="/"
 	// +ignore=[".git", ".venv", "notebooks", "docs", "mlflow-state", "mlruns"]
 	source *dagger.Directory,
 ) *dagger.Directory {
