@@ -205,3 +205,6 @@ dagger/.dagger/artifacts-test
 
 #Dagger Stuff
 dagger/artifacts-test
+
+secrets/
+*.env

@@ -68,7 +68,7 @@ class SimpleLoggingWrapper(PythonModel):
         ])
 
         # Device for inference
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device("cpu")
 
         # Ensure log directory exists
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
