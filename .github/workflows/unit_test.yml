@@ -1,0 +1,32 @@
+name: Runs Go unit tests
+
+on:
+  push:
+    branches: [13-write-unit-tests-for-functions-called-from-api]
+  workflow_run:
+    workflows: ["Train and validate model"]
+    types: [completed]
+  workflow_dispatch:
+
+
+jobs:
+  tests:
+    if: github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: tests/go.mod
+          cache-dependency-path: tests/go.sum
+
+      - name: Run Go Tests
+        env:
+          MODEL_ENDPOINT_URL: ${{ secrets.MODEL_ENDPOINT_URL }}
+          ENDPOINT_TIMEOUT_SEC: "30"
+        run: go test -C tests -v -count=1 .
