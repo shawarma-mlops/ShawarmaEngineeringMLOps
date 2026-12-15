@@ -1,80 +1,104 @@
-# ITU BDS MLOPS'26 - Project (V2)
+## Vial Classification
+This code trains, tests, serves, and deploys a model that classifies images of vials as either good or defective. See more about this project [here](https://github.com/lasselundstenjensen/itu-sdse-project).
+## Endpoints
+Our model is currently deployed at `https://mlops-itu-jtk.livelycliff-2b3eabc6.norwayeast.azurecontainerapps.io`.
 
-## Task
+One can interact with it using these endpoints:
 
-Based on the input provided (see below), fork the repository and restructure the code to adhere to the concepts and ideas you have seen throughout the course. The diagram below provides a detailed overview of the structure that the solution is expected to follow.
+`[GET] /health` - returns `200 {"status": "ok"}` if the model is loaded
 
-![Project architecture](./docs/project-architecture.png)
+`[POST] /invocations` or `[POST] /infer` - predicts an image given a request body holding raw image data
 
-For the exam submission, we expect you to submit a pdf containing:
-- the list of members of the group
-- the link to the github.com public repository hosting your solution
-  - following the above, there is *no need* to invite the teaching staff as collaborators
+`[GET] /drift` - returns information about model/data drift
 
-The repository linked in the submission should contain:
+`[GET] /version` - returns information about the model version
 
-- A README.md file that describes the project
-- GitHub automation workflow
-- Dagger workflow (in Go)
-- All history
+### Example curl commands:
 
-## Inputs
+`curl -i https://mlops-itu-jtk.livelycliff-2b3eabc6.norwayeast.azurecontainerapps.io/health` returns information about model health (is it up and running?)
 
-You are given the following material:
-- Python monoliths (see `notebooks` folder)
-- Raw input data (pulled from the object store by the training notebook)
-- Group login to https://sdse-event-engine-r5ih8.ondigitalocean.app/ for monitoring deployed model
-- DigitalOcean App Platform spec for the deployment (see `infra/digitalocean/app.yaml`)
+`curl -i https://mlops-itu-jtk.livelycliff-2b3eabc6.norwayeast.azurecontainerapps.io/version`  returns information about model version
 
-## Outputs
+Tests can also be seen at [https://sdse-event-engine-r5ih8.ondigitalocean.app](MLOps dashboard) under the group Shawarma Engineering & LeBabOps 
 
-- Your GitHub repository (including all history)
-  - A README.md file that describes the project
-  - GitHub automation workflow
-  - Dagger workflow (in Go)
-- Model artifacts produced by GitHub workflow
-- Hosted endpoint in DigitalOcean
-  - /health that returns {"status": "ok"}
-  - /invocations that take binary image payload
-  - /drift that returns model/data drift information
 
-> **NOTE:**
-> The Dagger workflow can be run locally or inside the GitHub workflow—both are viable options during development.
->
-> The Dagger workflow can run locally and can also be made to produce outputs locally during development. But when wrapping the Dagger workflow in a GitHub workflow, the output is instead stored inside the GitHub runner (i.e. a virtual machine).
->
-> Use the publicly available [`actions/upload-artifact`](https://github.com/actions/upload-artifact) to store the model artifact in the GitHub worklow pipeline.
->
-> This model artifact can then be picked up by the [action provided](https://github.com/lasselundstenjensen/itu-sdse-project-model-validator), which will run some inference tests to ensure that the correct model was trained.
+## Local Setup
+This project uses `uv` to manage all requirements, thus is needed in order to run, but nothing else needs to be installed except `dagger` and `go`.
 
-## How will we assess
+Starting at the root folder,
+```
+dagger call -m ./dagger train export --path=./artifacts
+```
+to train the model and produce a model artifact. You can run
+```
+dagger call -m ./dagger test
+```
+which spins up a Dagger workflow that runs tests.
 
-Below, we provide information on how we will assess the submission clustered around several aspects. The groups are expected to be of size 4, and you're expected to use pull requests and tests.
+In order to publish a new docker image on the repository, it requires a Personal Access Token (PAT), and it also requires to be apart of our github organisation:
+```
+dagger call -m ./dagger publish --source=. \           
+  --username=<username> \
+  --token=file://<token-file> \
+  --address=ghcr.io/shawarma-mlops/shawarma-api:latest
+```
+This uses dagger through the `dagger/serving.go` file, along with 
 
-### Versioning
+In order to serve the model locally, you can run:
+`uv run ./shawarma_mlops/serve/serve.py`
 
-- Use of Git (semantic commit messages, branches, branch longevity, commit frequency/size)
-- Management of data and artifacts
-- Use of pull requests
+This requires that you run the training and deployment first. Training can be run through dagger (as seen above), meanwhile deployment can be run with:
+`uv run ./shawarma_mlops/deploy.py`
 
-### Programming
+Then, similarly to the publically facing endpoint, you can run different curl commands such as:
 
-- Decomposition of Python notebook
-- Adherance to standard data science MLOps project structure
-- Presence of tests
+`curl -i http://127.0.0.1:5001/health` returns information about model health (is it up and running?)
 
-### Workflow automation
+`curl -i http://127.0.0.1:5001/version`  returns information about model version
 
-- Presence of a workflow that trains the model
-- Presence of a workflow that tests the model
-- Structure of Dagger workflow
-- Orchestration of Dagger workflow through GitHub workflow
+etc.
 
-### Documentation (README.md)
+## Project Structure
+The template for the project structure was created with [ccds](https://github.com/drivendataorg/cookiecutter-data-science), and expanded upon with relevant modules. 
 
-- Description of project structure
-- How to run the code and generate the model artifact
+The modules are described below:
 
-## Questions
+`shawarma_mlops/modeling/train.py` contains code to train the model and create an artifact
 
-If you have any questions about the information shared here, please feel free to post them on Learnit. Answers to private emails on this topic will also be shared on Learnit, along with the original email content, so that everyone has access to the same information.
+`shawarma_mlops/config.py` contains constants used throughout the project.
+
+`shawarma_mlops/dataset.py` contains definition of GlassVialDataset.
+
+`shawarma_mlops/drift_detection.py` contains functions detecting model drift.
+
+`shawarma_mlops/deploy.py` contains functions relating to model deployment
+
+`shawarma_mlops/mlflow_util.py` contains helper functions relating to MLFlow model tracking and registering
+
+`shawarma_mlops/model.py` contains the architecture of the CNN used
+
+`shawarma_mlops/pre_processing.py` contains functions relating to pre-processing of data.
+
+`shawarma_mlops/s3_client.py` contains code to create a client that can download from metadata pointing upstream via DVC
+
+`shawarma_mlops/utility.py` contains helper functions for logging and image statistics.
+
+`shawarma_mlops/serve/serve.py` contains model serving code
+
+`dagger/main.go` contains dagger training pipeline
+
+`dagger/serving.go` contains dagger serving pipeline
+
+
+### Other notable directories:
+`notebooks`, where the original Python notebooks were stored.
+
+`models`, where any trained models are saved.
+
+`infra` is for information about deployment on certain services.
+
+`docs` has relevant information about proper project development.
+
+`data` is where the training and testing data for the model is stored
+
+`dagger` is where Go code that spin up Dagger pipelines and other helper modules are stored

@@ -137,8 +137,6 @@ def drift(
 def main() -> None:
 
     
-    global scoring_proc
-    scoring_proc = _start_scoring_server()
     uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="info")
 
 
