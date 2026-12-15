@@ -6,9 +6,11 @@ import urllib.error
 import urllib.request
 import uvicorn
 from fastapi import FastAPI, Query, Request, Response
+from subprocess import Popen
 from pathlib import Path
 import json
 from typing import Any
+from contextlib import asynccontextmanager
 from shawarma_mlops.config import (
     MODEL_PATH,
     UPSTREAM_PORT,
@@ -24,7 +26,17 @@ from shawarma_mlops.drift_detection import (
 )
 
 
-app = FastAPI(docs_url=None, openapi_url=None, redoc_url=None)
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> Any:
+    global scoring_proc
+    scoring_proc = _start_scoring_server()
+    yield
+    if scoring_proc.poll() is None:
+        scoring_proc.terminate()
+
+app = FastAPI(docs_url=None, openapi_url=None, redoc_url=None, lifespan=lifespan)
+scoring_proc: Popen | None = None #type: ignore
+
 def _start_scoring_server(
     model_path: str | Path = MODEL_PATH, 
     upstream_port: int = UPSTREAM_PORT, 
@@ -63,7 +75,7 @@ def _upstream_health(
 
 @app.get("/health")
 def health() -> Response:
-    if scoring_proc is not None and scoring_proc.poll() is not None: #type: ignore
+    if scoring_proc is not None and scoring_proc.poll() is not None:
         return Response(content='{"status": "error"}', status_code=503, media_type="application/json")
     if _upstream_health() == 200:
         return Response(content='{"status": "ok"}', media_type="application/json")
@@ -124,9 +136,9 @@ def drift(
 
 def main() -> None:
 
-    global scoring_proc
-    scoring_proc = _start_scoring_server() #type: ignore
     
+    global scoring_proc
+    scoring_proc = _start_scoring_server()
     uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="info")
 
 
