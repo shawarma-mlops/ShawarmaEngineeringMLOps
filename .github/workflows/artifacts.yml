@@ -2,7 +2,7 @@ name: Train and validate model
 
 on:
   push:
-    branches: [main]
+    branches: [13-write-unit-tests-for-functions-called-from-api]
   pull_request:
   workflow_dispatch:
 
